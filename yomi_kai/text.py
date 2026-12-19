@@ -340,6 +340,19 @@ def _is_punctuation_only(text: str) -> bool:
     return all(unicodedata.category(ch)[0] in "PSZ" for ch in text)
 
 
+# 文字（L）・数字（N）だが、それだけでは Open JTalk が読めない文字（音素が1つもないと合成が失敗する）。
+# 長音記号・踊り字・一部の小書き仮名など（voicevox_core 0.16.4 で「ー」「々」「ゎ」「ヵ」だけの文の失敗を確認）
+_SILENT_CHARS = frozenset("ーｰ々〃〻ゝゞヽヾ〆ゎゕゖヮヵヶヷヸヹヺﾞﾟ") | frozenset(map(chr, range(0x31F0, 0x3200)))
+
+
+def has_readable(text: str) -> bool:
+    """読める文字（記号・空白・長音記号・踊り字などを除いた文字か数字）を含むか。
+
+    含まないテキスト（「ー」「？」「…」「^^」だけなど）を合成すると、Open JTalk が解釈できずに失敗する。
+    """
+    return any(unicodedata.category(ch)[0] in "LN" and ch not in _SILENT_CHARS for ch in text)
+
+
 def _split_sentences(line: str) -> list[str]:
     pieces = []
     start = i = 0
@@ -389,7 +402,9 @@ def split_for_synthesis(text: str, soft_limit: int = DEFAULT_SOFT_LIMIT) -> list
     * 読点「、，」では、かたまりが ``soft_limit`` 文字を超えるときだけ区切る（上限より前の最後の読点、
       なければ上限より後の最初の読点）。読点ごとに区切るとそのたびにイントネーションがリセットされ、
       不自然な読み方になるため。
-    * 句読点のない長い文は途中で切らない。空白だけのかたまりは捨て、記号だけのかたまりは前に連結する。
+    * 句読点のない長い文は途中で切らない。空白だけのかたまりは捨て、読める文字のないかたまり
+      （記号・長音記号だけなど。:func:`has_readable`）は前に連結する。
+    * 全体に読める文字がなければ空のリストを返す（Open JTalk が解釈できず合成に失敗するため）。
     """
     chunks: list[str] = []
     for line in text.splitlines():
@@ -398,12 +413,14 @@ def split_for_synthesis(text: str, soft_limit: int = DEFAULT_SOFT_LIMIT) -> list
                 piece = piece.strip()
                 if not piece:
                     continue
-                if chunks and _is_punctuation_only(piece):
+                if chunks and not has_readable(piece):
                     chunks[-1] += piece
-                elif len(chunks) == 1 and _is_punctuation_only(chunks[0]):
-                    chunks[0] += piece  # 先頭が記号だけだった場合は次に連結する
+                elif len(chunks) == 1 and not has_readable(chunks[0]):
+                    chunks[0] += piece  # 先頭に読める文字がなかった場合は次に連結する
                 else:
                     chunks.append(piece)
+    if len(chunks) == 1 and not has_readable(chunks[0]):
+        return []
     return chunks
 
 

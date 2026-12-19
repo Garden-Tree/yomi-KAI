@@ -108,6 +108,13 @@ def find_speakers(query: str, names: Iterable[str]) -> list[str]:
     return []
 
 
+class UnreadableTextError(Exception):
+    """読める音がないテキスト（記号・長音記号だけなど）で、エンジンが合成できなかった。
+
+    読み上げ（``GuildSession``）は、このエラーのかたまりを失敗として通知せずに飛ばす。
+    """
+
+
 @runtime_checkable
 class TTSEngine(Protocol):
     """音声合成エンジン。``synthesize`` はブロッキングで、WAV のバイト列を返す。

@@ -48,7 +48,7 @@ yomi-KAIはDiscordのテキストチャンネルに送られた文章をボイ�
 ### Linux
 
 1. リポジトリをクローンします。
-1. Python 3.12以上、FFmpeg、portaudio19-devをインストールします。
+1. Python 3.12以上、FFmpeg、libgomp1 をインストールします（Debian・Ubuntu では `sudo apt install ffmpeg libgomp1`）。
 1. [voicevox_core](https://github.com/VOICEVOX/voicevox_core/releases)からモデル・辞書・DLL等をダウンロードし、`voicevox_core/`フォルダに配置します。
 1. `pip install -r requirements.txt` を実行します。
 1. 上記「事前準備」の通りに `config.ini` を作成し、設定します。
@@ -57,7 +57,7 @@ yomi-KAIはDiscordのテキストチャンネルに送られた文章をボイ�
 
 1. リポジトリをクローンするか、ソースコードをダウンロードして解凍します。
 1. 上記「事前準備」の通りに `config.ini` を作成し、設定します。
-1. ターミナルで `docker compose build` を実行してイメージを構築します（初回時は音声モデルのダウンロードや環境構築などが自動で行われます）。
+1. ターミナルで `docker compose build` を実行してイメージを構築します（初回は音声モデルのダウンロードや環境構築などが自動で行われます）。
 
 コンテナ内の Bot は一般ユーザー（`yomi`、uid 1000）で動作します。`dict/` `settings/` `log/` `usage/` の所有者は起動時に自動で調整されるため、以前のバージョンから更新する場合も操作は不要です。`config.ini` は uid 1000 から読めるようにしておいてください（`chmod 644 config.ini`。読めない場合は警告を出して root のまま動作します）。
 

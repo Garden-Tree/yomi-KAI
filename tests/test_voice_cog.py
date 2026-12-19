@@ -189,3 +189,25 @@ def test_set_text_logging_silences_discord_payload_logs():
             assert logging.getLogger(name).level == logging.NOTSET, name
     finally:
         set_text_logging(True)
+
+
+@pytest.mark.parametrize("content", ["ー", "ーーー", "？", "…", "^^"])
+def test_message_without_readable_text_is_not_read(tmp_path, content):
+    engine = FakeEngine()
+    usage = UsageStore(tmp_path / "usage", clock=lambda: datetime(2026, 11, 9))
+    cog = make_cog(tmp_path, make_config(), engine, usage=usage)
+
+    async def run():
+        session = cog.get_session(GUILD_ID)
+        channel = FakeChannel()
+        await session.start(FakeVoiceClient(), channel)
+        await cog.on_message(make_message(content))
+        await cog.on_message(make_message("やあ"))  # 次のメッセージは読む
+        await wait_until(lambda: engine.calls and not session.is_busy)
+        await session.close()
+
+    asyncio.run(run())
+    assert engine.calls == ["やあ"]
+    usage.flush()
+    with open(tmp_path / "usage" / "2026-11.json", encoding="UTF-8") as f:
+        assert json.load(f)["guilds"][str(GUILD_ID)]["messages"] == 1
