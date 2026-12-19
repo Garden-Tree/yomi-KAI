@@ -5,7 +5,7 @@ import threading
 import time
 
 from yomi_kai.session import AFK_NOTICE, PREFETCH_CHUNKS, SYNTH_FAILED_NOTICE, GuildSession
-from yomi_kai.tts import Speaker
+from yomi_kai.tts import Speaker, UnreadableTextError
 
 ZUNDA = "ずんだもん"
 TSUMUGI = "春日部つむぎ"
@@ -678,6 +678,54 @@ def test_new_message_after_skip_all_is_not_delayed_by_skipped_synthesis():
         await wait_until(lambda: len(vc.played) == 1, timeout=2.0)
         assert time.monotonic() - started < 1.0
         assert vc.played == [wav("次")]
+        await session.close()
+
+    asyncio.run(run())
+
+
+class UnreadableEngine(FakeEngine):
+    """指定したテキストで UnreadableTextError（Open JTalk が解釈できない）を出す偽エンジン。"""
+
+    def __init__(self, unreadable=(), **kwargs):
+        super().__init__(**kwargs)
+        self.unreadable = set(unreadable)
+
+    def synthesize(self, text, speaker, speed=1.0, pitch=0.0):
+        if text in self.unreadable:
+            self.calls.append((text, speaker, speed))
+            raise UnreadableTextError("unreadable")
+        return super().synthesize(text, speaker, speed, pitch)
+
+
+def test_unreadable_chunk_is_skipped_without_notice():
+    async def run():
+        engine = UnreadableEngine(unreadable={"仝。"}, fail={"三"})
+        session, _ = make_session(engine)
+        vc, ch = FakeVoiceClient(), FakeChannel()
+        await session.start(vc, ch)
+        # 「仝」は has_readable では読める文字だが、Open JTalk は解釈できない
+        session.enqueue("一。仝。二。", ZUNDA)
+        session.enqueue("三", ZUNDA)
+        await wait_until(lambda: len(vc.played) == 2 and not session.is_busy)
+        await asyncio.sleep(0.05)
+        assert vc.played == [wav("一。"), wav("二。")]
+        assert ch.sent == [SYNTH_FAILED_NOTICE]  # ほかの失敗は従来どおり通知する
+        await session.close()
+
+    asyncio.run(run())
+
+
+def test_enqueue_without_readable_text_does_not_synthesize():
+    async def run():
+        engine = FakeEngine()
+        session, _ = make_session(engine)
+        vc, ch = FakeVoiceClient(), FakeChannel()
+        await session.start(vc, ch)
+        assert session.enqueue("ーーー", ZUNDA) is True
+        session.enqueue("やあ", ZUNDA)
+        await wait_until(lambda: len(vc.played) == 1 and not session.is_busy)
+        assert [call[0] for call in engine.calls] == ["やあ"]
+        assert ch.sent == []
         await session.close()
 
     asyncio.run(run())

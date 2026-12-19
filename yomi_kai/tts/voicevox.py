@@ -36,9 +36,10 @@ import re
 from collections.abc import Iterable
 from pathlib import Path
 
+from voicevox_core import AnalyzeTextError
 from voicevox_core.asyncio import Onnxruntime, OpenJtalk, Synthesizer, VoiceModelFile
 
-from . import Speaker
+from . import Speaker, UnreadableTextError
 from .models import (
     DEFAULT_MAX_EXTRA_MODELS,
     DEFAULT_MODEL_IDLE,
@@ -152,10 +153,18 @@ async def synthesize_with(
     synthesizer: Synthesizer, text: str, style_id: int, speed: float, pitch: float = 0.0
 ) -> bytes:
     """速度が 1.0・高さが 0.0 なら ``tts``、それ以外は AudioQuery の ``speed_scale`` / ``pitch_scale`` を変えて
-    ``synthesis`` する。"""
-    if speed == 1.0 and pitch == 0.0:
-        return await synthesizer.tts(text, style_id)
-    query = await synthesizer.create_audio_query(text, style_id)
+    ``synthesis`` する。
+
+    Open JTalk が解釈できないテキスト（音素が1つもない「ー」「々」「？」だけなど）の ``AnalyzeTextError`` は
+    :class:`~yomi_kai.tts.UnreadableTextError` にする（読み上げでは通知せずに飛ばす）。
+    """
+    try:
+        if speed == 1.0 and pitch == 0.0:
+            return await synthesizer.tts(text, style_id)
+        query = await synthesizer.create_audio_query(text, style_id)
+    except AnalyzeTextError as e:
+        # 本文はログに残さない（LOG_READ_TEXT の設定に従う）ため、メッセージに text を含めない
+        raise UnreadableTextError(f"Open JTalk で解釈できませんでした ({len(text)}文字)") from e
     query.speed_scale = speed
     query.pitch_scale = pitch
     return await synthesizer.synthesis(query, style_id)

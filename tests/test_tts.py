@@ -65,6 +65,7 @@ def _import_voicevox_module():
         importlib.import_module("voicevox_core.asyncio")
     except ImportError:
         package = types.ModuleType("voicevox_core")
+        package.AnalyzeTextError = type("AnalyzeTextError", (Exception,), {})
         stub = types.ModuleType("voicevox_core.asyncio")
         for name in ("Onnxruntime", "OpenJtalk", "Synthesizer", "VoiceModelFile"):
             setattr(stub, name, type(name, (), {}))
@@ -316,3 +317,37 @@ def test_sync_engine_runs_on_dedicated_synthesis_threads():
     assert asyncio.run(synthesize_async(engine, "やあ", "ずんだもん")) == b"wav"
     # 既定の executor（設定・辞書のファイル I/O が使う）ではなく、合成専用のスレッドで動く
     assert threads and threads[0].startswith("yomi-kai-tts")
+
+
+# --- Open JTalk が解釈できないテキスト ---
+
+
+class AnalyzeFailingSynthesizer:
+    """tts / create_audio_query で指定した例外を出す偽の Synthesizer。"""
+
+    def __init__(self, error):
+        self.error = error
+
+    async def tts(self, text, style_id):
+        raise self.error
+
+    async def create_audio_query(self, text, style_id):
+        raise self.error
+
+
+@pytest.mark.parametrize(("speed", "pitch"), [(1.0, 0.0), (1.5, 0.0), (1.0, 0.1)])
+def test_synthesize_with_turns_analyze_error_into_unreadable(speed, pitch):
+    from yomi_kai.tts import UnreadableTextError
+
+    voicevox = _import_voicevox_module()
+    synthesizer = AnalyzeFailingSynthesizer(voicevox.AnalyzeTextError("入力テキストの解析に失敗しました"))
+    with pytest.raises(UnreadableTextError) as info:
+        asyncio.run(voicevox.synthesize_with(synthesizer, "ーーー", 3, speed, pitch))
+    assert "ーーー" not in str(info.value)  # 本文はログに残さない
+
+
+def test_synthesize_with_keeps_other_errors():
+    voicevox = _import_voicevox_module()
+    synthesizer = AnalyzeFailingSynthesizer(RuntimeError("推論に失敗しました"))
+    with pytest.raises(RuntimeError):
+        asyncio.run(voicevox.synthesize_with(synthesizer, "やあ", 3, 1.0, 0.0))
