@@ -37,6 +37,7 @@ from ..text import (
     autojoin_text_channel,
     build_read_text,
     describe_attachments,
+    has_readable,
     should_read_name,
     voice_transition,
     with_name,
@@ -465,8 +466,9 @@ class VoiceCog(commands.Cog):
             options=settings.read_options(),
         )
 
-        # 空メッセージ（埋め込みのみ等）は読み上げをスキップ
-        if not read_msg.strip():
+        # 空メッセージ（埋め込みのみ等）や、読める文字がないメッセージ（「ー」「？」「…」だけなど）は読み上げをスキップ
+        # （Open JTalk が解釈できず合成に失敗するため）
+        if not has_readable(read_msg):
             return
 
         engine, available = self.plans.speakers_for(guild.id)

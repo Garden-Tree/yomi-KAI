@@ -30,7 +30,7 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 
 from .text import split_for_synthesis
-from .tts import TTSEngine, synthesize_async
+from .tts import TTSEngine, UnreadableTextError, synthesize_async
 
 logger = logging.getLogger(__name__)
 
@@ -334,7 +334,10 @@ class GuildSession:
         """
         if not self.is_connected:
             return False
-        chunks = split_for_synthesis(text) or [text]
+        chunks = split_for_synthesis(text)
+        if not chunks:
+            # 読める文字がない（「ー」「？」だけなど）。合成しても失敗するだけなので何も読まない
+            return True
         self._messages.append(
             _Message(chunks, speaker, speed, self._epoch, speedup, pitch=pitch, received_at=received_at)
         )
@@ -437,6 +440,10 @@ class GuildSession:
         if not self._is_live(message) or job.task.cancelled():
             return
         error = job.task.exception()
+        if isinstance(error, UnreadableTextError):
+            # 読める音がないかたまり（記号・長音記号だけなど）。不具合ではないので通知せずに飛ばす
+            logger.warning("読める文字がないため、かたまりを飛ばしました (guild=%s): %s", self.guild_id, error)
+            return
         if self.stats is not None:
             if error is None:
                 self.stats.success()

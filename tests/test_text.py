@@ -8,6 +8,7 @@ from yomi_kai.text import (
     chunk_lines,
     compile_dictionary,
     gen_sd_text,
+    has_readable,
     strip_markdown,
     voice_transition,
 )
@@ -272,3 +273,25 @@ def test_chunk_lines():
     chunks = chunk_lines(lines)
     assert all(len(c) <= 1900 for c in chunks)
     assert "\n".join(chunks).split("\n") == lines
+
+
+# --- 読める文字があるか（Open JTalk が解釈できるか） ---
+
+
+@pytest.mark.parametrize(
+    "text",
+    # voicevox_core 0.16.4 で合成に失敗した（音素が1つもない）テキスト
+    ["", " ", "ー", "ーーー", "ｰ", "ー！", "！？", "…", "^^", "（）", "-", "★"]
+    + ["々", "ゝ", "〆", "ゎ", "ヵ", "ヶ", "ㇰ"],
+)
+def test_has_readable_false(text):
+    assert has_readable(text) is False
+
+
+@pytest.mark.parametrize(
+    "text",
+    # 同じく合成できたテキスト（小書き仮名・w・記号に読める文字が混ざったものを含む）
+    ["っ", "ッ", "ゃ", "ぁ", "っっ", "w", "ｗｗ", "あっ", "ーあ", "笑", "1", "ω", "名前、ー", "(´・ω・`)"],
+)
+def test_has_readable_true(text):
+    assert has_readable(text) is True
